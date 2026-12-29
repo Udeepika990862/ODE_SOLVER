@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ODE Numerical Solver</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+header {
+    background: #142d4e;
+    color: white;
+    text-align: center;
+    padding: 25px 15px;
+}
+
+header h1 { margin: 0 0 10px; }
+header p { margin: 0; }
+
+.container {
+    max-width: 1000px;
+    margin: 30px auto;
+    padding: 20px;
+}
+
+.panel {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    margin-bottom: 22px;
+    box-shadow: 0 3px 12px #00000012;
+}
+
+h2 { color: #142d4e; }
+
+.inputs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+}
+
+label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 7px;
+}
+
+input, select {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+button {
+    background: #1764c0;
+    color: white;
+    padding: 12px 25px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    margin-top: 20px;
+}
+
+button:hover { background: #104b91; }
+
+#message {
+    margin-top: 15px;
+    color: #b91c1c;
+    font-weight: bold;
+}
+
+.table-wrapper { overflow-x: auto; }
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+th, td {
+    border: 1px solid #cbd5e1;
+    padding: 10px;
+    text-align: center;
+}
+
+th {
+    background: #e2eaf5;
+}
+
+canvas {
+    width: 100%;
+    max-height: 400px;
+}
+
+footer {
+    text-align: center;
+    padding: 20px;
+    color: #64748b;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>ODE Numerical Solver</h1>
+    <p>A Web-Based Tool for Solving Ordinary Differential Equations</p>
+</header>
+
+<div class="container">
+
+<section class="panel">
+    <h2>Enter Your Differential Equation</h2>
+    <p>We solve equations of the form dy/dx = f(x,y).</p>
+
+    <div class="inputs">
+        <div>
+            <label for="equation">Enter f(x,y)</label>
+            <input id="equation" value="x+y">
+        </div>
+
+        <div>
+            <label for="x0">Initial value x₀</label>
+            <input id="x0" type="number" value="0" step="any">
+        </div>
+
+        <div>
+            <label for="y0">Initial value y₀</label>
+            <input id="y0" type="number" value="1" step="any">
+        </div>
+
+        <div>
+            <label for="xn">Final value xₙ</label>
+            <input id="xn" type="number" value="1" step="any">
+        </div>
+
+        <div>
+            <label for="h">Step size h</label>
+            <input id="h" type="number" value="0.1" min="0.000001" step="any">
+        </div>
+
+        <div>
+            <label for="method">Numerical method</label>
+            <select id="method">
+                <option value="euler">Euler Method</option>
+                <option value="rk4">Runge-Kutta 4th Order</option>
+            </select>
+        </div>
+    </div>
+
+    <button onclick="solveODE()">Solve ODE</button>
+    <p id="message"></p>
+</section>
+
+<section class="panel">
+    <h2>Numerical Solution</h2>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Step</th>
+                    <th>x</th>
+                    <th>Numerical y</th>
+                </tr>
+            </thead>
+            <tbody id="results">
+                <tr><td colspan="3">Enter an equation and click Solve ODE.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Solution Graph</h2>
+    <canvas id="solutionChart"></canvas>
+</section>
+
+</div>
+
+<footer>
+    M.Sc. Applied Mathematics Project | ODE Numerical Solver
+</footer>
+
+<script>
+
+let chart = null;
+
+function derivative(expression, x, y) {
+    return math.evaluate(expression, {x: x, y: y});
+}
+
+function euler(expression, x, y, h) {
+    let k1 = derivative(expression, x, y);
+    return y + h * k1;
+}
+
+function rk4(expression, x, y, h) {
+    let k1 = derivative(expression, x, y);
+
+    let k2 = derivative(
+        expression,
+        x + h/2,
+        y + h*k1/2
+    );
+
+    let k3 = derivative(
+        expression,
+        x + h/2,
+        y + h*k2/2
+    );
+
+    let k4 = derivative(
+        expression,
+        x + h,
+        y + h*k3
+    );
+
+    return y + (h/6)*(k1 + 2*k2 + 2*k3 + k4);
+}
+
+function solveODE() {
+    const expression = document.getElementById("equation").value;
+    const x0 = Number(document.getElementById("x0").value);
+    const y0 = Number(document.getElementById("y0").value);
+    const xn = Number(document.getElementById("xn").value);
+    const h = Number(document.getElementById("h").value);
+    const method = document.getElementById("method").value;
+
+    const message = document.getElementById("message");
+    const tbody = document.getElementById("results");
+
+    message.textContent = "";
+
+    if (!expression.trim() ||
+        ![x0, y0, xn, h].every(Number.isFinite) ||
+        h <= 0 || xn <= x0 || (xn-x0)/h > 10000) {
+        message.textContent =
+            "Please enter valid values. Use h > 0 and final x greater than initial x.";
+        return;
+    }
+
+    try {
+        derivative(expression, x0, y0);
+
+        let x = x0;
+        let y = y0;
+
+        let xValues = [x];
+        let yValues = [y];
+
+        tbody.innerHTML = "";
+
+        let step = 0;
+
+        function addRow() {
+            let row = document.createElement("tr");
+
+            [step, x, y].forEach(value => {
+                let cell = document.createElement("td");
+                cell.textContent = typeof value === "number"
+                    ? value.toFixed(8) : value;
+                row.appendChild(cell);
+            });
+
+            tbody.appendChild(row);
+        }
+
+        addRow();
+
+        while (x < xn - 1e-12) {
+            let currentH = Math.min(h, xn-x);
+
+            if (method === "euler") {
+                y = euler(expression, x, y, currentH);
+            } else {
+                y = rk4(expression, x, y, currentH);
+            }
+
+            x = Math.min(x + currentH, xn);
+            step++;
+
+            if (!Number.isFinite(y)) {
+                throw new Error("The solution became non-finite.");
+            }
+
+            xValues.push(x);
+            yValues.push(y);
+            addRow();
+        }
+
+        if (chart) {
+            chart.destroy();
+        }
+
+        chart = new Chart(
+            document.getElementById("solutionChart"),
+            {
+                type: "line",
+                data: {
+                    labels: xValues.map(v => v.toFixed(4)),
+                    datasets: [{
+                        label: method === "euler"
+                            ? "Euler Solution" : "RK4 Solution",
+                        data: yValues,
+                        borderColor: "#1764c0",
+                        backgroundColor: "#1764c0",
+                        borderWidth: 2,
+                        pointRadius: 3,
+                        tension: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        x: { title: { display: true, text: "x" } },
+                        y: { title: { display: true, text: "y" } }
+                    }
+                }
+            }
+        );
+
+    } catch (error) {
+        tbody.innerHTML = "";
+        message.textContent =
+            "Unable to solve this equation. Check its expression and values.";
+    }
+}
+
+</script>
+</body>
+</html>
